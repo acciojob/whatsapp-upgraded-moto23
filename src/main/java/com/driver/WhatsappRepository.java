@@ -16,190 +16,79 @@ public class WhatsappRepository {
     private int messageId;
 
     public WhatsappRepository() {
-        this.groupMessageMap = new HashMap<>();
-        this.groupUserMap = new HashMap<>();
-        this.senderMap = new HashMap<>();
-        this.adminMap = new HashMap<>();
-        this.userMobile = new HashSet<>();
-        this.customGroupCount = 0;
-        this.messageId = 0;
+        groupUserMap = new HashMap<>();
+        groupMessageMap = new HashMap<>();
+        senderMap = new HashMap<>();
+        adminMap = new HashMap<>();
+        userMobile = new HashSet<>();
+
+        customGroupCount = 0;
+        messageId = 0;
     }
 
-    // 1. Create user
-    public String createUser(String name, String mobile)
-            throws Exception {
-
-        // Use HashSet to prevent duplicate mobile numbers
-        if (userMobile.contains(mobile)) {
-            throw new Exception("User already exists");
-        }
-
-        userMobile.add(mobile);
-
-        return "SUCCESS";
+    public HashMap<Group, List<User>> getGroupUserMap() {
+        return groupUserMap;
     }
 
-    // 2. Create group
-    public Group createGroup(List<User> users) {
-
-        String groupName;
-
-        // Two participants represent a personal chat
-        if (users.size() == 2) {
-            groupName = users.get(1).getName();
-        } else {
-            // Increment counter only for actual groups
-            groupName = "Group " + (++customGroupCount);
-        }
-
-        Group group = new Group(groupName, users.size());
-
-        // Maintain members, messages and admin separately
-        groupUserMap.put(group, new ArrayList<>(users));
-        groupMessageMap.put(group, new ArrayList<>());
-        adminMap.put(group, users.get(0));
-
-        return group;
+    public HashMap<Group, List<Message>> getGroupMessageMap() {
+        return groupMessageMap;
     }
 
-    // 3. Create message
-    public int createMessage(String content) {
+    public HashMap<Message, User> getSenderMap() {
+        return senderMap;
+    }
 
-        // Generate sequential message IDs starting from 1
+    public HashMap<Group, User> getAdminMap() {
+        return adminMap;
+    }
+
+    public HashSet<String> getUserMobile() {
+        return userMobile;
+    }
+
+    // Generate sequential group numbers
+    public int incrementGroupCount() {
+        return ++customGroupCount;
+    }
+
+    // Generate sequential message IDs
+    public int incrementMessageId() {
         return ++messageId;
     }
 
-    // 4. Send message
+    // Preserve the existing repository method contracts
+    public String createUser(String name, String mobile)
+            throws Exception {
+        return new WhatsappService(this).createUser(name, mobile);
+    }
+
+    public Group createGroup(List<User> users) {
+        return new WhatsappService(this).createGroup(users);
+    }
+
+    public int createMessage(String content) {
+        return new WhatsappService(this).createMessage(content);
+    }
+
     public int sendMessage(Message message, User sender,
                            Group group) throws Exception {
-
-        // First check whether the group exists
-        if (!groupUserMap.containsKey(group)) {
-            throw new Exception("Group does not exist");
-        }
-
-        // Only group participants can send messages
-        if (!groupUserMap.get(group).contains(sender)) {
-            throw new Exception(
-                "You are not allowed to send message"
-            );
-        }
-
-        // Store message and its sender association
-        groupMessageMap.get(group).add(message);
-        senderMap.put(message, sender);
-
-        return groupMessageMap.get(group).size();
+        return new WhatsappService(this)
+                .sendMessage(message, sender, group);
     }
 
-    // 5. Change admin
     public String changeAdmin(User approver, User user,
                               Group group) throws Exception {
-
-        if (!groupUserMap.containsKey(group)) {
-            throw new Exception("Group does not exist");
-        }
-
-        // Only the current admin can transfer admin rights
-        if (!adminMap.get(group).equals(approver)) {
-            throw new Exception(
-                "Approver does not have rights"
-            );
-        }
-
-        // The new admin must already belong to the group
-        if (!groupUserMap.get(group).contains(user)) {
-            throw new Exception("User is not a participant");
-        }
-
-        adminMap.put(group, user);
-
-        return "SUCCESS";
+        return new WhatsappService(this)
+                .changeAdmin(approver, user, group);
     }
 
-    // 6. Remove user
     public int removeUser(User user) throws Exception {
-
-        Group targetGroup = null;
-
-        // Find the group containing this user
-        for (Group group : groupUserMap.keySet()) {
-
-            if (groupUserMap.get(group).contains(user)) {
-                targetGroup = group;
-                break;
-            }
-        }
-
-        if (targetGroup == null) {
-            throw new Exception("User not found");
-        }
-
-        // Prevent removal of the current admin
-        if (adminMap.get(targetGroup).equals(user)) {
-            throw new Exception("Cannot remove admin");
-        }
-
-        // Remove the user and update participant count
-        List<User> users = groupUserMap.get(targetGroup);
-        users.remove(user);
-
-        targetGroup.setNumberOfParticipants(users.size());
-
-        // Remove all messages belonging to this user
-        for (List<Message> messages : groupMessageMap.values()) {
-
-            messages.removeIf(
-                message -> user.equals(senderMap.get(message))
-            );
-        }
-
-        // Remove sender associations from overall storage
-        senderMap.entrySet().removeIf(
-            entry -> user.equals(entry.getValue())
-        );
-
-        // Return the required sum of updated counts
-        return users.size()
-                + groupMessageMap.get(targetGroup).size()
-                + senderMap.size();
+        return new WhatsappService(this).removeUser(user);
     }
 
-    // 7. Find message - bonus functionality
     public String findMessage(Date start, Date end, int K)
             throws Exception {
-
-        List<Message> matchingMessages = new ArrayList<>();
-
-        // Collect messages strictly between both dates
-        for (Message message : senderMap.keySet()) {
-
-            Date timestamp = message.getTimestamp();
-
-            if (timestamp != null
-                    && timestamp.after(start)
-                    && timestamp.before(end)) {
-
-                matchingMessages.add(message);
-            }
-        }
-
-        // Sort newest messages first
-        matchingMessages.sort(
-            Comparator.comparing(Message::getTimestamp)
-                .reversed()
-                .thenComparing(
-                    Comparator.comparingInt(Message::getId)
-                        .reversed()
-                )
-        );
-
-        if (K <= 0 || K > matchingMessages.size()) {
-            throw new Exception(
-                "K is greater than the number of messages"
-            );
-        }
-
-        return matchingMessages.get(K - 1).getContent();
+        return new WhatsappService(this)
+                .findMessage(start, end, K);
     }
 }
